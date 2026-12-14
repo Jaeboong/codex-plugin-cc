@@ -9,16 +9,29 @@ import { createInterface } from "node:readline";
 const sessions = new Map();
 const storage = join(homedir(), ".codex-claude", "sessions");
 
-function launch(id, cwd, mode, resume) {
+export const effortLevels = ["low", "medium", "high", "xhigh", "max"];
+
+function validateSettings(model, effort) {
+  if (model !== undefined && (typeof model !== "string" || !model || /^-|[\s\0]/.test(model))) {
+    throw new Error("Use a Claude model alias or full model ID without spaces");
+  }
+  if (effort !== undefined && !effortLevels.includes(effort)) {
+    throw new Error("effort must be one of " + effortLevels.join(", "));
+  }
+}
+
+function launch(id, { cwd, mode, model, effort }, resume) {
   const tools = mode === "review" ? "Read,Glob,Grep" : "Read,Glob,Grep,Edit,Write";
   const child = spawn("claude", [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--safe-mode", "--restricted", "--strict-mcp-config", "--disallowedTools", "mcp__*",
     "--tools", tools, "--allowedTools", tools, "--permission-mode", "dontAsk",
+    ...(model ? ["--model", model] : []),
+    ...(effort ? ["--effort", effort] : []),
     resume ? "--resume" : "--session-id", id
   ], { cwd, windowsHide: true });
   const events = new EventEmitter();
-  const state = { id, cwd, mode, status: "idle" };
+  const state = { id, cwd, mode, model, effort, status: "idle" };
   let stderr = "";
   let idleTimer;
 
@@ -58,6 +71,7 @@ function launch(id, cwd, mode, resume) {
       return;
     }
     if (event.type === "assistant") {
+      if (event.message?.model) state.responseModel = event.message.model;
       const tool = event.message?.content?.find(block => block.type === "tool_use");
       if (tool) state.lastTool = tool.name;
     }
@@ -82,6 +96,7 @@ function launch(id, cwd, mode, resume) {
     delete state.result;
     delete state.denials;
     delete state.lastTool;
+    delete state.responseModel;
     state.status = "running";
     const message = { type: "user", message: { role: "user", content: prompt }, session_id: "", parent_tool_use_id: null };
     child.stdin.write(JSON.stringify(message) + "\n");
@@ -107,7 +122,7 @@ function launch(id, cwd, mode, resume) {
   return { state, send, wait, cancel };
 }
 
-export async function execute(action, { id, cwd, prompt, waitSeconds = 0 }) {
+export async function execute(action, { id, cwd, prompt, model, effort, waitSeconds = 0 }) {
   if (id !== undefined && !/^[a-f0-9-]{36}$/.test(id)) throw new Error("Invalid session ID");
   if (!Number.isInteger(waitSeconds) || waitSeconds < 0 || waitSeconds > 30) {
     throw new Error("waitSeconds must be an integer from 0 to 30");
@@ -120,19 +135,21 @@ export async function execute(action, { id, cwd, prompt, waitSeconds = 0 }) {
     if (!isAbsolute(cwd)) throw new Error("Use an absolute project directory");
     cwd = realpathSync(cwd);
     const resume = action === "resume";
-    let mode = action;
+    let settings = { cwd, mode: action, model, effort };
     if (resume) {
       if (session && !session.state.closed) throw new Error("Session still open. Use claude_send.");
       const saved = JSON.parse(readFileSync(join(storage, id + ".json"), "utf8"));
       if (saved.cwd !== cwd) throw new Error("Resume in the original directory");
       if (!["review", "rescue"].includes(saved.mode)) throw new Error("Invalid session mode");
-      mode = saved.mode;
-    } else {
+      settings = saved;
+    }
+    validateSettings(settings.model, settings.effort);
+    if (!resume) {
       id = randomUUID();
       mkdirSync(storage, { recursive: true, mode: 0o700 });
-      writeFileSync(join(storage, id + ".json"), JSON.stringify({ cwd, mode }), { flag: "wx", mode: 0o600 });
+      writeFileSync(join(storage, id + ".json"), JSON.stringify(settings), { flag: "wx", mode: 0o600 });
     }
-    session = launch(id, cwd, mode, resume);
+    session = launch(id, settings, resume);
     sessions.set(id, session);
     session.send(prompt);
   } else {

@@ -1,9 +1,11 @@
 import { createInterface } from "node:readline";
-import { execute, shutdown } from "./session.mjs";
+import { effortLevels, execute, shutdown } from "./session.mjs";
 
 const fields = {
   cwd: { type: "string", description: "Absolute project directory" },
   prompt: { type: "string", description: "Instructions for Claude Code" },
+  model: { type: "string", description: "Claude CLI alias (opus, sonnet, etc.) or full model ID for this session" },
+  effort: { type: "string", enum: effortLevels, description: "Requested reasoning effort for this session, subject to model support" },
   id: { type: "string", description: "Claude session ID returned by this bridge" },
   waitSeconds: { type: "integer", minimum: 0, maximum: 30, default: 0 }
 };
@@ -18,8 +20,8 @@ function tool(action, description, required, optional = []) {
 }
 
 const tools = [
-  tool("review", "Start read-only Claude Code analysis. Supply diff text for change reviews.", ["cwd", "prompt"]),
-  tool("rescue", "Delegate authorized file edits to Claude Code without shell access.", ["cwd", "prompt"]),
+  tool("review", "Start read-only Claude Code analysis. Supply diff text for change reviews.", ["cwd", "prompt"], ["model", "effort"]),
+  tool("rescue", "Delegate authorized file edits to Claude Code without shell access.", ["cwd", "prompt"], ["model", "effort"]),
   tool("send", "Send the next prompt to a completed live session.", ["id", "prompt"]),
   tool("status", "Check session state and most recent tool.", ["id"]),
   tool("result", "Get the latest response, optionally waiting for completion.", ["id"], ["waitSeconds"]),
@@ -62,7 +64,7 @@ async function handle(line) {
       return reply(id, { result: {
         protocolVersion: "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "claude-bridge", version: "0.1.0" }
+        serverInfo: { name: "claude-bridge", version: "0.2.0" }
       } });
     case "ping":
       return reply(id, { result: {} });

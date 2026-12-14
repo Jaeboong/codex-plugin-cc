@@ -35,6 +35,14 @@ collects diffs and runs tests because the bridge disables shell and MCP tools.
 | `claude_cancel` | Stop the process for an `id`. Edits already made persist. |
 | `claude_resume` | Supply `id`, original `cwd` and a new `prompt` to reopen a saved Claude transcript with the original tool permissions. |
 
+Both `claude_review` and `claude_rescue` accept optional `model` and `effort`
+arguments. For example, ask `$claude:claude Review this diff with Opus at high effort`.
+Use a CLI alias or full model ID and a supported effort level (`low`, `medium`,
+`high`, `xhigh`, `max`). Omitted options use Claude CLI defaults. Follow-ups
+and resumes retain the requested settings. Start a new session to change them.
+Status and results show the requested settings and, when available, the
+actual model reported by Claude in `responseModel`.
+
 Each session keeps one Claude process open over streaming JSON while the
 Codex MCP host is connected. It closes after 30 idle minutes or host shutdown.
 Keep the session ID for recovery. The bridge stores directory and mode in

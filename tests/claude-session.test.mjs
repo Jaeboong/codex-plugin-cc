@@ -33,11 +33,17 @@ test("Claude keeps one process per session, rejects overlap and resumes in the o
     rmSync(directory, { recursive: true, force: true });
   });
 
-  const { id } = await execute("review", { cwd: directory, prompt: "start" });
+  const request = { cwd: directory, prompt: "start" };
+  await assert.rejects(execute("review", { ...request, effort: "ultra" }), /effort/);
+  await assert.rejects(execute("rescue", { ...request, model: "--help" }), /model/);
+  assert.equal(launches.length, 0);
+  const { id } = await execute("review", { ...request, model: "opus", effort: "max" });
+  assert.deepEqual(launches[0].slice(-6, -2), ["--model", "opus", "--effort", "max"]);
   const result = () => execute("result", { id, waitSeconds: 5 });
   assert.equal((await result()).result, "start1");
   await execute("send", { id, prompt: "next" });
   assert.equal((await result()).result, "next2");
+  assert.equal((await execute("status", { id })).effort, "max");
   assert.equal(launches.length, 1);
   await execute("send", { id, prompt: "wait" });
   await assert.rejects(execute("send", { id, prompt: "extra" }), /busy/);
@@ -46,5 +52,9 @@ test("Claude keeps one process per session, rejects overlap and resumes in the o
   await execute("resume", { id, cwd: directory, prompt: "resume" });
   assert.equal((await result()).result, "resume1");
   assert.deepEqual(launches[1].slice(-2), ["--resume", id]);
+  assert.deepEqual(launches[1].slice(-6, -2), ["--model", "opus", "--effort", "max"]);
   assert.equal(launches[1][launches[1].indexOf("--tools") + 1], "Read,Glob,Grep");
+  await execute("rescue", request);
+  assert.equal(launches[2].includes("--model"), false);
+  assert.equal(launches[2].includes("--effort"), false);
 });
