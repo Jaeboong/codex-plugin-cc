@@ -1,11 +1,45 @@
 # Codex plugin for Claude Code
 
+This fork also supports [Claude Code from Codex](#claude-code-from-codex).
+
 Use Codex from inside Claude Code for code reviews or to delegate tasks to Codex.
 
 This plugin is for Claude Code users who want an easy way to start using Codex from the workflow
 they already have.
 
 <video src="./docs/plugin-demo.webm" controls muted playsinline autoplay></video>
+
+## Claude Code from Codex
+
+Install the reverse plugin with a recent Codex CLI, Node.js 18.18+ and an
+authenticated native Claude Code CLI on PATH (tested with Claude Code 2.1.328).
+Run these commands from this fork's checkout, then start a new Codex session.
+
+```sh
+codex plugin marketplace add .
+codex plugin add claude@jaeboong-claude
+```
+
+Try `$claude:claude Ask Claude to review my current diff` or
+`$claude:claude Have Claude fix the typo in README.md, then verify the change`.
+Codex sends the prompt and relevant context to the local Claude CLI, which
+uses your Claude account. Claude runs with customizations disabled. Reviews
+allow Read, Glob and Grep. Edit tasks also allow Edit and Write. Codex
+collects diffs and runs tests because the bridge disables shell and MCP tools.
+
+| MCP tool | Behavior |
+| --- | --- |
+| `claude_review`, `claude_rescue` | Start a read-only review or editing task with absolute `cwd` and `prompt`. Returns an `id` immediately. |
+| `claude_status`, `claude_result` | Check progress or get the latest response by `id`. Results can wait up to 30 seconds per call with `waitSeconds`. |
+| `claude_send` | Send another `prompt` to the same live `id` after completion. A busy session rejects overlapping prompts. |
+| `claude_cancel` | Stop the process for an `id`. Edits already made persist. |
+| `claude_resume` | Supply `id`, original `cwd` and a new `prompt` to reopen a saved Claude transcript with the original tool permissions. |
+
+Each session keeps one Claude process open over streaming JSON while the
+Codex MCP host is connected. It closes after 30 idle minutes or host shutdown.
+Keep the session ID for recovery. The bridge stores directory and mode in
+`~/.codex-claude/sessions`. Claude manages transcripts. Check partial work
+before resuming an interrupted task. Use one host at a time per session ID.
 
 ## What You Get
 
